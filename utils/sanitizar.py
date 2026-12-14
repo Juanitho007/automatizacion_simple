@@ -1,33 +1,25 @@
-# Utilidades para el pre-procesamiento y limpieza de texto
+import re
 def sanitizar(name):
-    """
-    Limpia y normaliza el input del usuario eliminando artículos, preposiciones y palabras clave 
-    que no forman parte del nombre del sujeto de búsqueda (ej. el nombre de una empresa).
-    
-    Argumentos:
-        name (str): Cadena de texto a sanitizar.
-        
-    Retorna:
-        str: El nombre del sujeto extraído y limpio.
-    """
-    # Lista de prefijos que queremos omitir para aislar el nombre real (ej. "precio de apple" -> "apple")
-    prefixes = [
-        'la ', 'el ', 'de ', 'acción ', 'accion ', 
-        'precio de ', 'precio ', 'stock de ', 'stock ',
-        'valor de ', 'valor '
-    ]
-    
-    # Convertir a minúsculas y quitar espacios en los extremos
-    name = name.lower().strip()
-    
-    changed = True
-    # Bucle para eliminar prefijos de forma iterativa 
-    # Esto permite manejar casos como "la accion de apple" eliminando primero "la accion de " y luego el espacio sobrante.
-    while changed:
-        changed = False
-        for p in prefixes:
-            if name.startswith(p):
-                name = name[len(p):].strip()
-                changed = True
-                
-    return name
+    reemplazos = {
+        "á": "a", "à": "a", "ä": "a", "â": "a",
+        "é": "e", "è": "e", "ë": "e", "ê": "e",
+        "í": "i", "ì": "i", "ï": "i", "î": "i",
+        "ó": "o", "ò": "o", "ö": "o", "ô": "o",
+        "ú": "u", "ù": "u", "ü": "u", "û": "u",
+        "ñ": "n",
+    }
+
+    texto = re.sub(
+        r"[áàäâéèëêíìïîóòöôúùüûñ]",
+        lambda m: reemplazos[m.group(0)],
+        name.lower(),
+    )
+
+    texto = re.sub(
+        r"\b(?:clima|temperatura|para|hoy|accion|precio|stock|valor|moneda|pais|el|la|los|las|de|del|en)\b",
+        " ",
+        texto,
+    )
+
+    texto = re.sub(r"[^\w\s-]+", " ", texto)
+    return re.sub(r"\s+", " ", texto).strip()

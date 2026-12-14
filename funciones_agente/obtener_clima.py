@@ -1,32 +1,36 @@
-# Módulo encargado de la integración con servicios meteorológicos externos
-import requests
+from utils.sanitizar import sanitizar
+from bs4 import BeautifulSoup
 
-def obtener_clima(driver, user_input):
-    """
-    Obtiene la temperatura actual de una ciudad utilizando el servicio wttr.in.
-    
-    Argumentos:
-        driver: Instancia de Selenium WebDriver (no se usa en esta implementación, pero se mantiene por compatibilidad).
-        user_input: El texto ingresado por el usuario o ya procesado.
-    
-    Retorna:
-        Una cadena con la temperatura o un mensaje de error.
-    """
-    # Intentamos extraer el nombre de la ciudad eliminando palabras clave comunes
-    # Esto ayuda si se le pasa el input completo sin procesar previamente
-    city = user_input.lower().replace("clima", "").replace("temperatura", "").replace("en", "").replace("de", "").strip()
-    
+def limpiar_temperatura_html(html_str: str) -> str | None:
+    soup = BeautifulSoup(html_str, "html.parser")
+    tag = soup.find("span", id="wob_tm")
+    if not tag:
+        return None
+    valor = tag.get_text(strip=True)
+    return valor if valor else None
+
+def obtener_clima(user_input: str, buscar_fn) -> str:
+    ubicacion = sanitizar(user_input)
+    id_html =  "wob_tm"
+    if not ubicacion:
+        return "Indica una ubicación válida para consultar el clima."
+
     try:
-        # Realizamos una petición GET al servicio wttr.in
-        # Usamos el parámetro format=%t para recibir únicamente la temperatura (ej. +25°C)
-        response = requests.get(f"https://wttr.in/{city}?format=%t", timeout=10)
-        
-        # Si la respuesta es exitosa (200), devolvemos el texto
-        if response.status_code == 200:
-            return response.text.strip()
-        else:
-            return "No se pudo obtener el clima para esa ubicación (Código de error)."
-            
+        response = buscar_fn(f"clima {ubicacion}",id_html)
+        if not isinstance(response, dict):
+            return "Respuesta inesperada del agente de búsqueda."
+
+        if response.get("ok"):
+            datos = limpiar_temperatura_html(response.get("data"))
+
+            if datos and str(datos).strip():
+                return str(datos).strip()
+            return "No se encontraron datos de clima para esa ubicación."
+
+        motivo = response.get("error")
+        if motivo:
+            return f"No se pudo obtener el clima: {motivo}"
+        return "No se pudo obtener el clima para esa ubicación."
+
     except Exception as e:
-        # Manejo de excepciones en caso de fallo en la conexión o timeout
-        return f"Error de red al obtener el clima: {e}"
+        return f"Error al consultar el clima: {e}"

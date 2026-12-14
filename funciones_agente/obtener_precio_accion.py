@@ -1,58 +1,42 @@
-# Módulo para consultar precios de acciones en tiempo real usando yfinance
-import yfinance as yf
 from utils.sanitizar import sanitizar
+from bs4 import BeautifulSoup
 
-# Diccionario para mapear nombres comunes de empresas a sus Tickers de bolsa correspondientes
-COMPANY_TICKERS = {
-    "microsoft": "MSFT",
-    "apple": "AAPL",
-    "google": "GOOGL",
-    "alphabet": "GOOGL",
-    "amazon": "AMZN",
-    "meta": "META",
-    "facebook": "META",
-    "netflix": "NFLX",
-    "nvidia": "NVDA",
-    "apple inc": "AAPL",
-    "microsoft corp": "MSFT",
+def limpiar_accion_html(html_str: str) -> dict:
+    soup = BeautifulSoup(html_str, "html.parser")
 
-}
+    precio_tag = soup.find("span", attrs={"jsname": "L3mUVe"}) or soup.find("span", class_="uRbih")
+    moneda_tag = soup.find("span", attrs={"jsname": "T3Us2d"}) or soup.find("span", class_="knFDje")
+    ticker_tag = soup.find(attrs={"data-attrid": "subtitle"})
+    titulo_tag = soup.find(attrs={"data-attrid": "title"})
 
-def obtener_precio_accion(driver, user_input):
-    """
-    Busca y retorna el precio actual de una acción utilizando la librería yfinance.
-    
-    Argumentos:
-        driver: Instancia de Selenium WebDriver (opcional).
-        user_input: Input del usuario que contiene el nombre de la empresa.
-    
-    Retorna:
-        El precio formateado como cadena o un mensaje explicativo si no se encuentra.
-    """
-    # Sanitizar el input para extraer únicamente el nombre de la empresa o el ticker
+    return {
+        "empresa": titulo_tag.get_text(strip=True) if titulo_tag else None,
+        "ticker": ticker_tag.get_text(strip=True) if ticker_tag else None,
+        "precio": precio_tag.get_text(strip=True) if precio_tag else None,
+        "moneda": moneda_tag.get_text(strip=True) if moneda_tag else None,
+    }
+
+def obtener_precio_accion(user_input:str, buscar_fn) -> dict | str:
     company_name = sanitizar(user_input)
-    
-    # Buscar si el nombre está en nuestro mapeo interno de tickers
-    ticker = COMPANY_TICKERS.get(company_name)
-    
-    # Si no está en el mapa, asumimos que el usuario pudo haber ingresado el Ticker directamente
-    if not ticker:
-        ticker = company_name.upper()
+    id_html =  "rcnt"
+    if not company_name:
+        return "Indica una compañia válida para consultar el precio de la accion."
 
     try:
-        # Inicializar el objeto Ticker de yfinance
-        stock = yf.Ticker(ticker)
-        
-        # Obtener el historial del último día para extraer el precio de cierre más reciente
-        data = stock.history(period="1d")
-        
-        if not data.empty:
-            # Extraer el valor de la columna 'Close' de la última fila disponible
-            price = data['Close'].iloc[-1]
-            return f"${price:.2f}"
-        else:
-            return "No se encontraron datos de cotización (puede que el símbolo sea incorrecto o esté deslistado)."
-            
+        response = buscar_fn(f"precio accion {company_name}",id_html)
+        if not isinstance(response, dict):
+            return "Respuesta inesperada del agente de búsqueda."
+
+        if response.get("ok"):
+            datos = limpiar_accion_html(response.get("data"))
+            if datos:
+                return datos
+            return "No se encontraron datos"
+
+        motivo = response.get("error")
+        if motivo:
+            return f"No se pudo obtener el precio de la accion: {motivo}"
+        return "No se pudo obtener el precio de la accion."
+
     except Exception as e:
-        # Capturar errores de la API o problemas de red
-        return f"Error al consultar el precio de la acción: {e}"
+        return f"Error al consultar el precio de la accion: {e}"
